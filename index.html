@@ -1,0 +1,680 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ITmks LLM - Workspace</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = { 
+            theme: { 
+                extend: { 
+                    colors: { 
+                        primary: '#4f46e5', 
+                        secondary: '#1e293b' 
+                    } 
+                } 
+            } 
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; overflow: hidden; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+        
+        .resizer { width: 6px; cursor: col-resize; background: #e2e8f0; transition: background 0.2s; z-index: 10; }
+        .resizer:hover { background: #cbd5e1; }
+
+        /* Force wrapping on Text Viewer to prevent horizontal scrollbars */
+        #textViewer {
+            white-space: pre-wrap !important;
+            word-wrap: break-word !important;
+            word-break: break-word !important;
+            overflow-wrap: break-word !important;
+        }
+
+        /* Modern ChatGPT / NotebookLM Typography for Rendered Markdown in Chat */
+        .chat-markdown h1 { font-size: 1.25rem; font-weight: 700; margin-top: 0.75rem; margin-bottom: 0.5rem; color: #1e293b; }
+        .chat-markdown h2 { font-size: 1.1rem; font-weight: 600; margin-top: 0.75rem; margin-bottom: 0.5rem; color: #1e293b; }
+        .chat-markdown h3 { font-size: 1rem; font-weight: 600; margin-top: 0.5rem; margin-bottom: 0.25rem; color: #1e293b; }
+        .chat-markdown p { margin-bottom: 0.75rem; line-height: 1.625; color: #334155; }
+        .chat-markdown ul { list-style-type: disc; margin-left: 1.25rem; margin-bottom: 0.75rem; }
+        .chat-markdown ol { list-style-type: decimal; margin-left: 1.25rem; margin-bottom: 0.75rem; }
+        .chat-markdown li { margin-bottom: 0.25rem; line-height: 1.5; color: #334155; }
+        .chat-markdown code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background-color: #f1f5f9; padding: 0.125rem 0.25rem; border-radius: 0.25rem; font-size: 0.875rem; color: #e11d48; font-weight: 500; }
+        .chat-markdown pre { background-color: #0f172a; color: #f8fafc; padding: 1rem; border-radius: 0.5rem; margin-bottom: 0.75rem; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+        .chat-markdown pre code { background-color: transparent; color: inherit; padding: 0; border-radius: 0; font-size: 0.875rem; }
+        .chat-markdown blockquote { border-left: 4px solid #cbd5e1; padding-left: 1rem; color: #64748b; font-style: italic; margin-bottom: 0.75rem; }
+        .chat-markdown table { border-collapse: collapse; width: 100%; margin-bottom: 0.75rem; }
+        .chat-markdown th, .chat-markdown td { border: 1px solid #e2e8f0; padding: 0.5rem; text-align: left; font-size: 0.875rem; }
+        .chat-markdown th { background-color: #f8fafc; font-weight: 600; }
+
+        /* Animated typing indicator */
+        @keyframes bounce-delay {
+            0%, 80%, 100% { transform: scale(0); opacity: 0.3; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+        .dot-bounce {
+            width: 8px;
+            height: 8px;
+            background-color: #64748b;
+            border-radius: 50%;
+            display: inline-block;
+            animation: bounce-delay 1.4s infinite ease-in-out both;
+        }
+        .dot-bounce:nth-child(1) { animation-delay: -0.32s; }
+        .dot-bounce:nth-child(2) { animation-delay: -0.16s; }
+    </style>
+</head>
+<body class="bg-gray-50 h-screen flex flex-col text-gray-800">
+
+    <header class="bg-secondary text-white h-auto py-3 px-6 shadow-md z-10 flex flex-wrap items-center justify-between gap-4 shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="bg-primary p-2 rounded-lg"><i class="fa-solid fa-laptop-code text-xl"></i></div>
+            <h1 class="text-xl font-bold tracking-wide">ITmks LLM</h1>
+        </div>
+        
+        <div class="flex items-center gap-3 flex-wrap">
+            <div id="statusIndicator" class="w-3 h-3 rounded-full bg-red-500"></div>
+            <input type="password" id="apiKeyInput" placeholder="Enter Gemini API Key..." class="bg-gray-800 text-sm px-4 py-2 rounded-lg w-64 outline-none focus:ring-2 focus:ring-primary text-white">
+            <button id="saveApiKeyBtn" class="bg-primary text-sm px-4 py-2 rounded-lg hover:bg-indigo-600 transition-colors">Set Key</button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex overflow-hidden">
+        <!-- Sidebar Document List Panel -->
+        <aside id="sidebar" class="bg-white border-r border-gray-200 flex flex-col shrink-0" style="width: 280px;">
+            <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
+                <h2 class="font-semibold text-gray-700">Documents</h2>
+                <span id="docCount" class="text-xs bg-indigo-100 text-primary px-2 py-0.5 rounded-full font-bold">0</span>
+            </div>
+            <div class="p-3 border-b bg-white flex flex-col gap-2">
+                <input type="text" id="docSearch" placeholder="Search by file name..." class="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-primary outline-none">
+                <select id="docSort" class="w-full border rounded-lg p-2 text-sm focus:ring-2 focus:ring-primary outline-none bg-white">
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                    <option value="name">Name A-Z</option>
+                </select>
+            </div>
+            <div class="p-3 border-b">
+                <label for="fileUpload" class="border-2 border-dashed border-gray-300 rounded-xl p-4 flex flex-col items-center cursor-pointer hover:bg-indigo-50/50 hover:border-primary transition-all" id="dropZone">
+                    <i class="fa-solid fa-cloud-arrow-up text-2xl text-gray-400 mb-1"></i>
+                    <span class="text-xs font-medium text-gray-500">Upload PDF / TXT / MD</span>
+                    <input type="file" id="fileUpload" class="hidden" accept=".pdf,.txt,.md" multiple>
+                </label>
+            </div>
+            
+            <div class="p-3 border-b bg-gray-50">
+                <button id="generateSummaryBtn" disabled class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed text-white text-sm py-2 px-3 rounded-lg font-medium transition-all shadow-sm flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Summary
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-2 custom-scrollbar" id="fileList"></div>
+        </aside>
+
+        <div class="resizer" id="resizerLeft"></div>
+
+        <!-- Document Viewer Panel -->
+        <section class="flex-1 bg-gray-100 flex flex-col min-w-0" id="mainViewer">
+            <div class="h-12 bg-white border-b flex items-center px-4 font-medium justify-between shadow-sm" id="currentViewerTitle">No Document</div>
+            <div class="flex-1 relative overflow-hidden bg-white">
+                <iframe id="pdfViewer" class="w-full h-full hidden"></iframe>
+                <pre id="textViewer" class="w-full h-full p-6 overflow-y-auto overflow-x-hidden hidden text-sm font-mono bg-slate-900 text-slate-100 whitespace-pre-wrap leading-relaxed custom-scrollbar"></pre>
+                <div id="viewerPlaceholder" class="flex flex-col items-center justify-center h-full text-gray-400">
+                    <i class="fa-regular fa-folder-open text-6xl mb-4 opacity-20 animate-pulse"></i>
+                    <p class="font-medium">Select a document from the list to view</p>
+                </div>
+            </div>
+        </section>
+
+        <div class="resizer" id="resizerRight"></div>
+
+        <!-- Chat Assistant Panel -->
+        <aside id="chatPanel" class="bg-white border-l flex flex-col shrink-0" style="width: 350px;">
+            <div class="h-12 border-b flex items-center px-4 font-semibold bg-gray-50 shadow-sm justify-between">
+                <span>Chat Assistant</span>
+                <i class="fa-solid fa-robot text-primary"></i>
+            </div>
+            <div id="chatHistory" class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 custom-scrollbar bg-slate-50"></div>
+            <form id="chatForm" class="p-4 border-t bg-gray-50 shadow-inner">
+                <textarea id="chatInput" class="w-full border rounded-lg p-2.5 text-sm mb-2 h-20 focus:ring-2 focus:ring-primary outline-none resize-none bg-white" placeholder="Ask about the document..."></textarea>
+                <button type="submit" id="sendBtn" class="w-full bg-primary text-white py-2.5 px-4 rounded-lg text-sm font-semibold hover:bg-indigo-600 transition-colors shadow flex items-center justify-center gap-2">
+                    <span>Send Question</span>
+                    <i class="fa-solid fa-paper-plane text-xs"></i>
+                </button>
+            </form>
+        </aside>
+    </main>
+
+    <!-- Document Summary Modal -->
+    <div id="summaryModal" class="fixed inset-0 bg-slate-900/60 hidden flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-2xl w-full max-w-2xl h-[80vh] shadow-2xl flex flex-col overflow-hidden animate-fade-in">
+            <div class="flex items-center justify-between border-b pb-4 mb-4 shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="bg-emerald-100 text-emerald-700 p-2.5 rounded-xl">
+                        <i class="fa-solid fa-square-poll-horizontal text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Smart Document Summary</h2>
+                        <p id="summaryDocName" class="text-xs text-slate-500 mt-0.5 truncate max-w-md font-medium"></p>
+                    </div>
+                </div>
+                <button onclick="document.getElementById('summaryModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg transition-all">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-5" id="summaryContentContainer">
+                <!-- Content gets dynamically populated -->
+                <div id="summaryModalSpinner" class="flex flex-col items-center justify-center h-full py-12 gap-3 text-slate-500">
+                    <i class="fa-solid fa-spinner animate-spin text-4xl text-primary"></i>
+                    <p class="font-medium animate-pulse">Analyzing document architecture...</p>
+                </div>
+                <div id="summaryContentBody" class="hidden text-slate-700 space-y-5 leading-relaxed"></div>
+            </div>
+
+            <div class="border-t pt-4 mt-4 shrink-0 flex justify-end gap-3">
+                <button onclick="document.getElementById('summaryModal').classList.add('hidden')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-5 py-2 rounded-lg text-sm font-semibold transition-all">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Deletion Confirmation Modal (Solves native confirm blocks in iframe preview environments) -->
+    <div id="deleteConfirmModal" class="fixed inset-0 bg-slate-900/60 hidden flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-2xl w-full max-w-md shadow-2xl flex flex-col animate-fade-in">
+            <div class="flex items-center gap-3 text-red-600 mb-4">
+                <div class="bg-red-100 p-2.5 rounded-xl">
+                    <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                </div>
+                <h3 class="text-lg font-bold">Delete Document?</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-6 leading-relaxed">
+                Are you sure you want to delete <span id="deleteConfirmDocName" class="font-semibold text-slate-800"></span>? This action cannot be undone.
+            </p>
+            <div class="flex justify-end gap-3">
+                <button id="cancelDeleteBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-semibold transition-all">Cancel</button>
+                <button id="confirmDeleteBtn" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all shadow-sm">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const rawSavedDocs = JSON.parse(localStorage.getItem('it-docs') || '[]');
+        
+        // Clean expired session blob URLs on initialization to prevent broken resources
+        const cleanDocs = rawSavedDocs.map(d => {
+            if (d.url && d.url.startsWith('blob:')) {
+                return { ...d, url: '' }; // Clear dead blob URL
+            }
+            return d;
+        });
+
+        const state = { 
+            documents: cleanDocs, 
+            activeDocId: localStorage.getItem('it-active') || null, 
+            apiKey: localStorage.getItem('it-key') || '' 
+        };
+
+        const ui = {
+            chatForm: document.getElementById('chatForm'), 
+            chatInput: document.getElementById('chatInput'),
+            chatHistory: document.getElementById('chatHistory'), 
+            pdfViewer: document.getElementById('pdfViewer'),
+            textViewer: document.getElementById('textViewer'), 
+            viewerPlaceholder: document.getElementById('viewerPlaceholder'),
+            fileList: document.getElementById('fileList'), 
+            currentViewerTitle: document.getElementById('currentViewerTitle'),
+            apiKeyInput: document.getElementById('apiKeyInput'), 
+            saveApiKeyBtn: document.getElementById('saveApiKeyBtn'),
+            statusIndicator: document.getElementById('statusIndicator'),
+            generateSummaryBtn: document.getElementById('generateSummaryBtn'),
+            summaryModal: document.getElementById('summaryModal'),
+            summaryDocName: document.getElementById('summaryDocName'),
+            summaryModalSpinner: document.getElementById('summaryModalSpinner'),
+            summaryContentBody: document.getElementById('summaryContentBody'),
+            sendBtn: document.getElementById('sendBtn'),
+            docSearch: document.getElementById('docSearch'),
+            docSort: document.getElementById('docSort'),
+            docCount: document.getElementById('docCount')
+        };
+
+        // Initialize state fields
+        if(state.apiKey) {
+            ui.apiKeyInput.value = state.apiKey;
+            ui.statusIndicator.classList.replace('bg-red-500', 'bg-emerald-500');
+        }
+
+        ui.saveApiKeyBtn.addEventListener('click', () => {
+            const key = ui.apiKeyInput.value.trim();
+            if (key) {
+                state.apiKey = key;
+                ui.statusIndicator.classList.replace('bg-red-500', 'bg-emerald-500');
+                saveState();
+                alert("API Key saved successfully!");
+            } else {
+                alert("Please enter a valid API Key.");
+            }
+        });
+
+        function saveState() {
+            localStorage.setItem('it-docs', JSON.stringify(state.documents));
+            localStorage.setItem('it-key', state.apiKey);
+            localStorage.setItem('it-active', state.activeDocId);
+            ui.docCount.textContent = state.documents.length;
+        }
+
+        // --- Draggable Resizer logic ---
+        const sidebar = document.getElementById('sidebar');
+        const chatPanel = document.getElementById('chatPanel');
+        const resizerLeft = document.getElementById('resizerLeft');
+        const resizerRight = document.getElementById('resizerRight');
+
+        // Restore saved sizes
+        const savedSidebarWidth = localStorage.getItem('sidebarWidth');
+        if (savedSidebarWidth) sidebar.style.width = savedSidebarWidth;
+        const savedChatWidth = localStorage.getItem('chatWidth');
+        if (savedChatWidth) chatPanel.style.width = savedChatWidth;
+
+        resizerLeft.addEventListener('mousedown', (e) => {
+            document.addEventListener('mousemove', resizeLeftPanel);
+            document.addEventListener('mouseup', stopResizeLeftPanel);
+        });
+
+        function resizeLeftPanel(e) {
+            const newWidth = Math.max(200, Math.min(e.clientX, 500));
+            sidebar.style.width = `${newWidth}px`;
+        }
+
+        function stopResizeLeftPanel() {
+            document.removeEventListener('mousemove', resizeLeftPanel);
+            document.removeEventListener('mouseup', stopResizeLeftPanel);
+            localStorage.setItem('sidebarWidth', sidebar.style.width);
+        }
+
+        resizerRight.addEventListener('mousedown', (e) => {
+            document.addEventListener('mousemove', resizeRightPanel);
+            document.addEventListener('mouseup', stopResizeRightPanel);
+        });
+
+        function resizeRightPanel(e) {
+            const newWidth = Math.max(250, Math.min(window.innerWidth - e.clientX, 600));
+            chatPanel.style.width = `${newWidth}px`;
+        }
+
+        function stopResizeRightPanel() {
+            document.removeEventListener('mousemove', resizeRightPanel);
+            document.removeEventListener('mouseup', stopResizeRightPanel);
+            localStorage.setItem('chatWidth', chatPanel.style.width);
+        }
+
+        // --- Document Viewer and List render ---
+        window.viewDocument = (id) => {
+            const doc = state.documents.find(d => String(d.id) === String(id));
+            if (!doc) return;
+            state.activeDocId = id;
+            ui.viewerPlaceholder.classList.add('hidden');
+            ui.currentViewerTitle.textContent = doc.name;
+            ui.generateSummaryBtn.disabled = false;
+
+            // Display text viewer if we don't have a valid active blob URL
+            if (doc.type === 'application/pdf' && doc.url) {
+                ui.pdfViewer.src = doc.url;
+                ui.pdfViewer.classList.remove('hidden');
+                ui.textViewer.classList.add('hidden');
+            } else {
+                ui.textViewer.textContent = doc.text;
+                ui.textViewer.classList.remove('hidden');
+                ui.pdfViewer.classList.add('hidden');
+            }
+            saveState();
+            renderFileList();
+        };
+
+        // Deletion queue state
+        let docIdToDelete = null;
+
+        window.deleteDocument = (id, event) => {
+            if (event) {
+                event.stopPropagation(); // Stop click from bubbling to viewDocument card
+            }
+
+            const doc = state.documents.find(d => String(d.id) === String(id));
+            if (!doc) return;
+
+            docIdToDelete = id;
+            document.getElementById('deleteConfirmDocName').textContent = doc.name;
+            document.getElementById('deleteConfirmModal').classList.remove('hidden');
+        };
+
+        // Confirm Delete Button listener
+        document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+            if (docIdToDelete) {
+                const id = docIdToDelete;
+                const docIndex = state.documents.findIndex(d => String(d.id) === String(id));
+                if (docIndex > -1) {
+                    const doc = state.documents[docIndex];
+                    
+                    // Revoke object URL to avoid memory leaks
+                    if (doc.url && doc.url.startsWith('blob:')) {
+                        URL.revokeObjectURL(doc.url);
+                    }
+
+                    state.documents.splice(docIndex, 1);
+                    
+                    // If deleted doc was currently open, reset active layout
+                    if (String(state.activeDocId) === String(id)) {
+                        state.activeDocId = null;
+                        ui.viewerPlaceholder.classList.remove('hidden');
+                        ui.pdfViewer.classList.add('hidden');
+                        ui.textViewer.classList.add('hidden');
+                        ui.currentViewerTitle.textContent = "No Document";
+                        ui.generateSummaryBtn.disabled = true;
+                    }
+                    
+                    saveState();
+                    renderFileList();
+                }
+            }
+            document.getElementById('deleteConfirmModal').classList.add('hidden');
+            docIdToDelete = null;
+        });
+
+        // Cancel Delete Button listener
+        document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+            document.getElementById('deleteConfirmModal').classList.add('hidden');
+            docIdToDelete = null;
+        });
+
+        function renderFileList() {
+            const filter = ui.docSearch.value.toLowerCase();
+            const sort = ui.docSort.value;
+            
+            let docs = [...state.documents].filter(d => d.name.toLowerCase().includes(filter));
+            
+            if (sort === 'newest') {
+                docs.sort((a, b) => (b.time || 0) - (a.time || 0));
+            } else if (sort === 'oldest') {
+                docs.sort((a, b) => (a.time || 0) - (b.time || 0));
+            } else if (sort === 'name') {
+                docs.sort((a, b) => a.name.localeCompare(b.name));
+            }
+
+            ui.fileList.innerHTML = docs.map(d => {
+                const isActive = String(d.id) === String(state.activeDocId);
+                let fileIconClass = "fa-file-lines text-slate-400";
+                if (d.type === 'application/pdf') fileIconClass = "fa-file-pdf text-red-500";
+                else if (d.name.endsWith('.md')) fileIconClass = "fa-file-code text-indigo-500";
+
+                return `
+                    <div class="group p-3 border rounded-xl mb-2 flex items-center justify-between cursor-pointer transition-all duration-200 hover:bg-slate-50 hover:shadow-sm ${isActive ? 'bg-indigo-50 border-primary shadow-sm' : 'border-gray-200'}" 
+                         onclick="window.viewDocument('${d.id}')">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            <i class="fa-solid ${fileIconClass} text-lg shrink-0"></i>
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-slate-700 truncate">${d.name}</p>
+                                <p class="text-[10px] text-slate-400 font-mono mt-0.5">${d.type || 'text/plain'}</p>
+                            </div>
+                        </div>
+                        <button onclick="window.deleteDocument('${d.id}', event)" class="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50/50 transition-colors shrink-0" title="Delete document">
+                            <i class="fa-solid fa-trash-can text-sm"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+            
+            ui.docCount.textContent = state.documents.length;
+        }
+
+        // --- File Upload & Drag and Drop Handling ---
+        const dropZone = document.getElementById('dropZone');
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('bg-indigo-50', 'border-primary');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('bg-indigo-50', 'border-primary');
+        });
+
+        dropZone.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('bg-indigo-50', 'border-primary');
+            if (e.dataTransfer.files) {
+                await processUploadedFiles(e.dataTransfer.files);
+            }
+        });
+
+        document.getElementById('fileUpload').addEventListener('change', async (e) => {
+            if (e.target.files) {
+                await processUploadedFiles(e.target.files);
+            }
+        });
+
+        async function processUploadedFiles(files) {
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const id = Date.now().toString() + Math.random().toString().substr(2, 5);
+                const url = URL.createObjectURL(file);
+                let text = '';
+
+                if (file.type === 'application/pdf') {
+                    try {
+                        const pdf = await pdfjsLib.getDocument(url).promise;
+                        let fullPdfText = "";
+                        // Read first 5 pages to prevent UI lag on extreme files
+                        const maxPages = Math.min(pdf.numPages, 5);
+                        for (let p = 1; p <= maxPages; p++) {
+                            const page = await pdf.getPage(p);
+                            const content = await page.getTextContent();
+                            fullPdfText += content.items.map(item => item.str).join(' ') + "\n";
+                        }
+                        text = fullPdfText || "PDF contents loaded successfully.";
+                    } catch(e) { 
+                        text = "Could not parse text representation from this PDF."; 
+                    }
+                } else {
+                    text = await file.text();
+                }
+
+                state.documents.push({ 
+                    id, 
+                    name: file.name, 
+                    url, 
+                    type: file.type || 'text/plain', 
+                    text,
+                    time: Date.now()
+                });
+            }
+            saveState();
+            renderFileList();
+            if (state.documents.length > 0) {
+                window.viewDocument(state.documents[state.documents.length - 1].id);
+            }
+        }
+
+        // --- Smart Document Summary Implementation ---
+        ui.generateSummaryBtn.addEventListener('click', async () => {
+            const doc = state.documents.find(d => String(d.id) === String(state.activeDocId));
+            if (!doc) return;
+
+            ui.summaryDocName.textContent = doc.name;
+            ui.summaryModalSpinner.classList.remove('hidden');
+            ui.summaryContentBody.classList.add('hidden');
+            ui.summaryModal.classList.remove('hidden');
+
+            if (!state.apiKey) {
+                ui.summaryModalSpinner.classList.add('hidden');
+                ui.summaryContentBody.innerHTML = `
+                    <div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl flex items-center gap-3">
+                        <i class="fa-solid fa-circle-exclamation text-xl"></i>
+                        <div>
+                            <p class="font-bold">Missing API Key</p>
+                            <p class="text-sm">Please close this window, save your Gemini API key in the header, and try again.</p>
+                        </div>
+                    </div>`;
+                ui.summaryContentBody.classList.remove('hidden');
+                return;
+            }
+
+            // Word counting to suggest parameters to the LLM
+            const wordCount = doc.text.trim().split(/\s+/).length || 10;
+            const fallbackEstTime = Math.ceil(wordCount / 200);
+
+            try {
+                const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${state.apiKey}` },
+                    body: JSON.stringify({
+                        model: "gemini-2.5-flash",
+                        messages: [{
+                            role: "user",
+                            content: `Analyze the following document and provide a highly clean, structured summaries in HTML format (using Tailwind classes for styling).
+                            Do not use markdown code blocks or wrapper code quotes. Just output pure clean inner HTML blocks inside a <div> structure.
+                            Include exactly these items inside the layout:
+                            1. A Document Overview section (<div class="mb-5 bg-indigo-50/50 p-4 rounded-xl border border-indigo-100"><h3 class="text-base font-bold text-indigo-950 mb-2">📄 Document Overview</h3><p class="text-sm text-slate-700 leading-relaxed">...</p></div>)
+                            2. A Key Points section with a list (<div class="mb-5"><h3 class="text-base font-bold text-slate-800 mb-2">📌 Key Points</h3><ul class="list-disc pl-5 space-y-1 text-sm text-slate-700"><li>...</li></ul></div>)
+                            3. An Important Facts section with key parameters, dates, statistics, definitions (<div class="mb-5 bg-slate-50 p-4 rounded-xl border border-slate-100"><h3 class="text-base font-bold text-slate-800 mb-2">💡 Important Facts & Concepts</h3><ul class="list-disc pl-5 space-y-1 text-sm text-slate-700"><li>...</li></ul></div>)
+                            4. Quick Takeaways section (<div class="mb-5"><h3 class="text-base font-bold text-slate-800 mb-2">🚀 Quick Takeaways</h3><ul class="list-disc pl-5 space-y-1 text-sm text-slate-700"><li>...</li></ul></div>)
+                            5. A 2-column metrics dashboard displaying:
+                               - Estimated Reading Time: ... minutes
+                               - Difficulty Level: (Beginner, Intermediate, or Advanced) based on complexity.
+                               Use class names: "grid grid-cols-2 gap-4 mt-6 border-t pt-4"
+
+                            Here is the document text:
+                            ${doc.text.substring(0, 15000)}` // Safeguard to prevent payload threshold exceeding
+                        }]
+                    })
+                });
+
+                const data = await response.json();
+                ui.summaryModalSpinner.classList.add('hidden');
+
+                if (data.error) throw new Error(data.error.message);
+                if (!data.choices || !data.choices[0] || !data.choices[0].message) {
+                    throw new Error("No response content received. Please verify your document structure or safety configurations.");
+                }
+
+                const htmlSummary = data.choices[0].message.content;
+                ui.summaryContentBody.innerHTML = htmlSummary;
+                ui.summaryContentBody.classList.remove('hidden');
+            } catch (err) {
+                ui.summaryModalSpinner.classList.add('hidden');
+                ui.summaryContentBody.innerHTML = `
+                    <div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl flex flex-col gap-2">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                            <p class="font-bold">Summary Analysis Failed</p>
+                        </div>
+                        <p class="text-sm text-slate-600">${err.message || 'Could not contact the LLM engine.'}</p>
+                    </div>`;
+                ui.summaryContentBody.classList.remove('hidden');
+            }
+        });
+
+        // --- Improved ChatGPT Styled Chat with Animated Typing Indicator ---
+        ui.chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msg = ui.chatInput.value.trim();
+            if (!msg) return;
+
+            // Render User Message bubble
+            ui.chatHistory.innerHTML += `
+                <div class="bg-primary text-white p-3.5 rounded-2xl text-sm self-end max-w-[85%] shadow-sm leading-relaxed border border-indigo-500 rounded-tr-none">
+                    ${msg}
+                </div>`;
+            ui.chatInput.value = '';
+            ui.chatHistory.scrollTop = ui.chatHistory.scrollHeight;
+
+            if (!state.apiKey) {
+                ui.chatHistory.innerHTML += `
+                    <div class="bg-red-100 text-red-700 border border-red-200 p-3.5 rounded-2xl text-sm self-start max-w-[85%] rounded-tl-none flex gap-2">
+                        <i class="fa-solid fa-circle-exclamation mt-0.5 shrink-0"></i>
+                        <div>Please set your Gemini API key inside the header configuration space first.</div>
+                    </div>`;
+                ui.chatHistory.scrollTop = ui.chatHistory.scrollHeight;
+                return;
+            }
+
+            // Disable Send button & add custom loader state
+            ui.sendBtn.disabled = true;
+            ui.sendBtn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> <span>Thinking...</span>`;
+
+            // Append Animated 3-Dot Loading Indicator
+            const loaderId = 'loader-' + Date.now();
+            ui.chatHistory.innerHTML += `
+                <div id="${loaderId}" class="bg-white border border-slate-100 p-4 rounded-2xl text-sm self-start max-w-[85%] shadow-sm rounded-tl-none flex items-center gap-1">
+                    <span class="dot-bounce"></span>
+                    <span class="dot-bounce"></span>
+                    <span class="dot-bounce"></span>
+                </div>`;
+            ui.chatHistory.scrollTop = ui.chatHistory.scrollHeight;
+
+            const activeDoc = state.documents.find(d => String(d.id) === String(state.activeDocId));
+            const contextText = activeDoc ? activeDoc.text : 'No document selected';
+
+            try {
+                const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${state.apiKey}` },
+                    body: JSON.stringify({
+                        model: "gemini-2.5-flash",
+                        messages: [{ 
+                            role: "user", 
+                            content: `Context: ${contextText}\n\nQuestion: ${msg}` 
+                        }]
+                    })
+                });
+
+                const data = await response.json();
+                
+                // Clear active loader
+                document.getElementById(loaderId)?.remove();
+
+                if (data.error) throw new Error(data.error.message);
+                if (!data.choices || !data.choices[0] || !data.choices[0].message) {
+                    throw new Error("No response choices found from server. Please verify your settings.");
+                }
+
+                const reply = data.choices[0].message.content;
+                
+                // Clean markdown parser container
+                ui.chatHistory.innerHTML += `
+                    <div class="bg-white border border-slate-100 p-4 rounded-2xl text-sm self-start max-w-[90%] shadow-sm rounded-tl-none chat-markdown leading-relaxed">
+                        ${marked.parse(reply)}
+                    </div>`;
+            } catch (err) {
+                document.getElementById(loaderId)?.remove();
+                ui.chatHistory.innerHTML += `
+                    <div class="bg-red-100 text-red-700 border border-red-200 p-3.5 rounded-2xl text-sm self-start max-w-[85%] rounded-tl-none flex gap-2">
+                        <i class="fa-solid fa-circle-exclamation mt-0.5 shrink-0"></i>
+                        <div>Error: Could not process response. (${err.message || 'Server timeout'})</div>
+                    </div>`;
+            }
+
+            // Re-enable state triggers
+            ui.sendBtn.disabled = false;
+            ui.sendBtn.innerHTML = `<span>Send Question</span> <i class="fa-solid fa-paper-plane text-xs"></i>`;
+            ui.chatHistory.scrollTop = ui.chatHistory.scrollHeight;
+        });
+
+        // --- Document Filter and Sorting search binds ---
+        ui.docSearch.addEventListener('input', renderFileList);
+        ui.docSort.addEventListener('change', renderFileList);
+
+        // Initial setup and load active document if available
+        renderFileList();
+        if (state.activeDocId) {
+            window.viewDocument(state.activeDocId);
+        }
+    </script>
+</body>
+</html>
